@@ -22,7 +22,6 @@ Interlock trades Kraken EUR spot markets autonomously from a single Docker image
 ## Contents
 
 - [Features](#features)
-- [Screenshots](#screenshots)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
 - [How the rotation strategy works](#how-the-rotation-strategy-works)
@@ -44,14 +43,6 @@ Interlock trades Kraken EUR spot markets autonomously from a single Docker image
 - 📦 **One Docker image** — API, dashboard, migrations and SQLite ledger; one volume keeps all data across upgrades.
 - 🔑 **Google sign-in** (optional), password reset via Resend (optional).
 - 🔬 **Research tooling** — automatic strategy research, shadow portfolios and execution-cost evidence.
-
-## Screenshots
-
-<!-- TODO: add real screenshots to docs/screenshots/ (dashboard.png, strategy-lab.png, settings.png) -->
-
-| Dashboard | Strategy Lab | Settings |
-|---|---|---|
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Strategy Lab](docs/screenshots/strategy-lab.png) | ![Settings](docs/screenshots/settings.png) |
 
 ## Quick start
 
