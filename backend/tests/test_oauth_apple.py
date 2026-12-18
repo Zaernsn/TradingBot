@@ -6,7 +6,8 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from fastapi.testclient import TestClient
-from jose import jwk, jwt
+import jwt
+from jwt.algorithms import RSAAlgorithm
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -30,7 +31,7 @@ def pem(key):
 
 
 def apple_keys():
-    public = jwk.construct(RSA_KEY.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode(), "RS256").to_dict()
+    public = RSAAlgorithm.to_jwk(RSA_KEY.public_key(), as_dict=True)
     public.update({"kid": "apple-test", "use": "sig", "alg": "RS256"})
     return {"keys": [public]}
 
