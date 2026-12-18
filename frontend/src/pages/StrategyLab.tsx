@@ -22,9 +22,9 @@ export default function StrategyLab() {
     setLoading(false);
   };
   useEffect(() => { void load(); }, []);
-  return <div aria-busy={loading}>
-    <div className="page-heading"><div><h2 className="section-title">Strategy Lab</h2><p className="text-muted">Inspect validation, paper evidence, limited-live progress, and historical tests.</p></div><button className="btn-ghost" onClick={load} disabled={loading}><RefreshCw size={16} />Refresh</button></div>
+  return <div className="page" aria-busy={loading}>
+    <div className="page-heading"><div><h1 className="section-title">Strategy Lab</h1><p className="text-muted">Inspect validation, paper evidence, limited-live progress, and historical tests.</p></div><button className="btn-ghost" onClick={load} disabled={loading}><RefreshCw size={16} />Refresh</button></div>
     {error && <div className="safety-banner is-critical" role="alert"><AlertTriangle size={18} />{error}</div>}
-    <div className="grid grid-12"><StrategyLearning research={research} /><ExecutionCosts report={costs} error={costError} /><div className="span-12"><BacktestPanel /></div></div>
+    <StrategyLearning research={research} /><ExecutionCosts report={costs} error={costError} /><BacktestPanel />
   </div>;
 }

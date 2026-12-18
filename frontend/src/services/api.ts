@@ -78,7 +78,7 @@ export const settingsApi = {
   resumeEntryGuards: () => api.post('/settings/resume-entry-guards?confirm=true'),
   getRisk: () => api.get('/settings/risk'),
   updateRisk: (data: Partial<{
-    entry_strategy: 'model' | 'momentum' | 'fast_momentum' | 'auto';
+    entry_strategy: 'model' | 'momentum' | 'fast_momentum' | 'auto' | 'rotation';
     buy_probability_threshold: number;
     max_invest_per_trade_eur: number;
     risk_per_trade_pct: number;

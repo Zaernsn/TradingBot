@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { BrainCircuit, FlaskConical, ShieldCheck, CircleCheck, ChevronRight } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { ResearchStatus } from '../types';
 
 const labels: Record<string, string> = {
@@ -27,7 +27,7 @@ const reasons: Record<string, string> = {
   shadow_profit_concentration_within_80pct: 'Paper profit is concentrated in a few trades or the evidence is missing',
 };
 const percent = (value?: number | null) => value == null || !Number.isFinite(value) ? '—' : `${(value * 100).toFixed(2)}%`;
-const tone = (status: string) => status === 'LIVE_APPROVED' ? 'badge-success' : status === 'LIVE_APPROVED_CANARY' || status === 'PAPER_APPROVED' ? 'badge-warning' : 'badge-ghost';
+const tone = (status: string) => status === 'LIVE_APPROVED' ? 'go' : status === 'LIVE_APPROVED_CANARY' || status === 'PAPER_APPROVED' ? 'wait' : status === 'LIVE_SUSPENDED' ? 'stop' : 'off';
 
 function StrategyLearning({ research }: { research: ResearchStatus | null }) {
   const [filter, setFilter] = useState('all');
@@ -37,23 +37,27 @@ function StrategyLearning({ research }: { research: ResearchStatus | null }) {
   const enabled = research?.learning_policy?.enabled;
   const failed = research?.research?.status === 'error';
   const active = research?.live_candidate;
+  const reached = [candidates.length > 0, candidates.length > 0, (counts.PAPER_APPROVED ?? 0) > 0 || active != null, active != null];
   const stages = [
-    { icon: BrainCircuit, title: 'Generate', text: 'Bounded variations across five families, including 15-minute breakouts' },
-    { icon: FlaskConical, title: 'Test', text: 'Multiple chronological windows, unseen data and doubled-cost stress' },
-    { icon: ShieldCheck, title: 'Paper prove', text: '30 closed forward trades and passing results; no fixed day wait' },
-    { icon: CircleCheck, title: 'Auto-promote', text: 'One limited-live winner, with risk checks' },
+    { title: 'Generate', text: 'Bounded variations across five families, including 15-minute breakouts' },
+    { title: 'Test', text: 'Multiple chronological windows, unseen data and doubled-cost stress' },
+    { title: 'Paper prove', text: '30 closed forward trades and passing results; no fixed day wait' },
+    { title: 'Auto-promote', text: 'One limited-live winner, with risk checks' },
   ];
-  return <section className="card span-12 learning-panel" aria-labelledby="learning-title">
+  const lastReached = reached.lastIndexOf(true);
+  return <section className="panel-section learning-panel" aria-labelledby="learning-title">
     <div className="learning-heading">
-      <div><h3 id="learning-title">Strategy lab</h3>
+      <div><h2 id="learning-title">From idea to live trading</h2>
         <p className="text-muted">Learn from results. Keep the evidence. Promote only proven candidates.</p></div>
-      <span className={`badge ${failed ? 'badge-warning' : enabled ? 'badge-success' : 'badge-ghost'}`}>
+      <span className="lamp-label"><span className={`row-lamp is-${failed ? 'stop' : enabled ? 'go' : 'off'}`} aria-hidden="true" />
         {research == null ? 'Loading research' : failed ? 'Research needs attention' : enabled ? 'Automatic learning on' : 'Automatic mode not selected'}
       </span>
     </div>
-    <div className="learning-stages">{stages.map(({ icon: Icon, title, text }, index) =>
-      <div className="learning-stage" key={title}><span className="learning-stage-icon"><Icon size={18} /></span>
-        <div><strong>{index + 1}. {title}</strong><p>{text}</p></div><ChevronRight className="learning-stage-arrow" size={16} /></div>)}</div>
+    <ol className="signal-track stage-track" aria-label="Research stages">{stages.map(({ title, text }, index) =>
+      <li className={`signal ${reached[index] ? 'is-complete' : 'is-waiting'}${index < lastReached ? ' is-lit' : ''}`} key={title}>
+        <span className="signal-head" aria-hidden="true"><span className="lamp lamp-stop" /><span className="lamp lamp-go" /></span>
+        <div><h3>{title}<span className="sr-only">: {reached[index] ? 'reached' : 'not reached yet'}</span></h3><p>{text}</p></div>
+      </li>)}</ol>
     <div className="learning-metrics">
       <div><span>Evaluated</span><strong>{research ? candidates.length : '—'}<small> / {research?.learning_policy?.maximum_strategy_identities ?? 128} budget</small></strong></div>
       <div><span>Rejected & retained</span><strong>{research ? counts.REJECTED ?? 0 : '—'}</strong></div>
@@ -62,7 +66,7 @@ function StrategyLearning({ research }: { research: ResearchStatus | null }) {
     </div>
     <div className="learning-policy"><ShieldCheck size={17} /><span>No manual approval. Passing candidates automatically enter a small live pilot: at most one position and 5% total exposure, within your existing limits. A realized loss of 1% of pilot starting equity suspends new entries; gaps can exceed this limit. No winner means no approved automatic live entries.</span></div>
     {failed && <p role="status" className="text-danger">{research?.research?.message || 'Research could not complete its latest pass.'}</p>}
-    <div className="learning-list-heading"><h4>Candidate evidence</h4><div className="learning-filters" role="group" aria-label="Filter strategy candidates">
+    <div className="learning-list-heading"><h3>Candidate evidence</h3><div className="learning-filters" role="group" aria-label="Filter strategy candidates">
       {[['all','All'], ['PAPER_APPROVED','Paper'], ['live','Live / suspended'], ['REJECTED','Rejected']].map(([value, label]) =>
         <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
     </div></div>
@@ -70,7 +74,7 @@ function StrategyLearning({ research }: { research: ResearchStatus | null }) {
       <details className="learning-candidate" key={candidate.candidate_id}>
         <summary><div><strong>{families[candidate.family] ?? candidate.family}</strong><span>{candidate.timeframe === '15m' ? '15-minute' : 'Hourly'} evidence · Tested {new Date(candidate.tested_at).toLocaleString()} · {candidate.research_revisions ?? 0} retests</span></div>
           <div className="learning-return"><span>Final test</span><strong>{percent(candidate.holdout?.total_return_pct)}</strong></div>
-          <span className={`badge ${tone(candidate.status)}`}>{labels[candidate.status] ?? candidate.status}</span></summary>
+          <span className="lamp-label"><span className={`row-lamp is-${tone(candidate.status)}`} aria-hidden="true" />{labels[candidate.status] ?? candidate.status}</span></summary>
         <div className="learning-evidence"><div className="learning-evidence-metrics">
           <span>Doubled-cost return <strong>{percent(candidate.stress?.total_return_pct)}</strong></span>
           <span>Final-test drawdown <strong>{percent(candidate.holdout?.max_drawdown_pct)}</strong></span>

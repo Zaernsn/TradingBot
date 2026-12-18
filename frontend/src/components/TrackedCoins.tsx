@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Search, Flame, TrendingUp, TrendingDown, Layers, Wallet } from 'lucide-react';
+import { Search } from 'lucide-react';
 import type { Position, Signal, BotState, EntryDecision } from '../types';
 import { decisionCopy } from '../lib/statusCopy';
 
@@ -58,17 +58,17 @@ export function summarizeCandles(price: number, candles: Candle[], now = Date.no
   const complete = latest !== undefined && now - latest < hour && daily.length === 24 && daily.every((c, i) => Number.isFinite(c.volume) && c.volume >= 0 && (!i || c.end - daily[i - 1].end === hour));
   return { price, hour: change(1), day: change(24), week: change(168), volume: complete ? daily.reduce((sum, c) => sum + c.close * c.volume, 0) : null };
 }
-const names: Record<string, string> = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', XRP: 'XRP', ADA: 'Cardano', DOGE: 'Dogecoin', SHIB: 'Shiba Inu', PEPE: 'Pepe', BONK: 'Bonk', WIF: 'dogwifhat', FLOKI: 'Floki', POPCAT: 'Popcat', BRETT: 'Brett', MOG: 'Mog Coin', MEW: 'cat in a dogs world', BOME: 'Book of Meme', SNEK: 'Snek', TURBO: 'Turbo', NEIRO: 'Neiro', PNUT: 'Peanut the Squirrel', GOAT: 'Goatseus Maximus', ACT: 'Act I', FARTCOIN: 'Fartcoin', TRUMP: 'Official Trump', MELANIA: 'Melania Meme', SPX: 'SPX6900', PONKE: 'Ponke', MEME: 'Memecoin', DEGEN: 'Degen', GIGA: 'Gigachad' };
-const core = new Set(['BTC', 'ETH', 'SOL', 'XRP', 'ADA']);
-const filters = [{ key: 'actionable', label: 'Actionable', icon: TrendingUp }, { key: 'all', label: 'All tracked', icon: Layers }, { key: 'eligible', label: 'Eligible', icon: TrendingUp }, { key: 'buy', label: 'Buy candidates', icon: TrendingUp }, { key: 'waiting', label: 'Waiting / blocked', icon: Layers }, { key: 'meme', label: 'Memecoins', icon: Flame }, { key: 'gainers', label: 'Gainers', icon: TrendingUp }, { key: 'losers', label: 'Losers', icon: TrendingDown }, { key: 'held', label: 'In portfolio', icon: Wallet }] as const;
+const names: Record<string, string> = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', XRP: 'XRP', ADA: 'Cardano', AVAX: 'Avalanche', LINK: 'Chainlink', DOT: 'Polkadot', LTC: 'Litecoin', DOGE: 'Dogecoin', SHIB: 'Shiba Inu', PEPE: 'Pepe', BONK: 'Bonk', WIF: 'dogwifhat', FLOKI: 'Floki', POPCAT: 'Popcat', BRETT: 'Brett', MOG: 'Mog Coin', MEW: 'cat in a dogs world', BOME: 'Book of Meme', SNEK: 'Snek', TURBO: 'Turbo', NEIRO: 'Neiro', PNUT: 'Peanut the Squirrel', GOAT: 'Goatseus Maximus', ACT: 'Act I', FARTCOIN: 'Fartcoin', TRUMP: 'Official Trump', MELANIA: 'Melania Meme', SPX: 'SPX6900', PONKE: 'Ponke', MEME: 'Memecoin', DEGEN: 'Degen', GIGA: 'Gigachad' };
+const core = new Set(['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'AVAX', 'LINK', 'DOT', 'LTC']);
+const filters = [{ key: 'all', label: 'All' }, { key: 'buy', label: 'Buy candidates' }, { key: 'gainers', label: 'Up today' }, { key: 'losers', label: 'Down today' }, { key: 'meme', label: 'Memecoins' }] as const;
 type Sort = 'day' | 'hour' | 'week' | 'volume' | 'price';
 const money = (n: number, compact = false) => n > 0 && n < .0000001 && !compact ? '< €0.0000001' : new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', notation: compact ? 'compact' : 'standard', maximumFractionDigits: compact ? 2 : 7 }).format(n);
 function Change({ value }: { value: number | null | undefined }) {
   if (value == null || !Number.isFinite(value)) return <span className="coin-muted">—</span>;
-  return <span className={`coin-change ${value > 0 ? 'positive' : value < 0 ? 'negative' : ''}`}>{value > 0 ? <ArrowUpRight size={14} /> : value < 0 ? <ArrowDownRight size={14} /> : null}{Math.abs(value).toFixed(2)}%</span>;
+  return <span className={`coin-change ${value > 0 ? 'positive' : value < 0 ? 'negative' : ''}`}>{value > 0 ? '+' : value < 0 ? '−' : ''}{Math.abs(value).toFixed(2)}%</span>;
 }
 export default function TrackedCoins({ symbols, quotes, signals, positions, decisions, running, discovery, loading = false }: { symbols: string[]; quotes: Record<string, CoinQuote>; signals: Signal[]; positions: Position[]; decisions?: BotState['entry_decisions']; running?: boolean; discovery?: BotState['discovery_stats']; loading?: boolean }) {
-  const [filter, setFilter] = useState<string>('actionable');
+  const [filter, setFilter] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('day');
   const [ascending, setAscending] = useState(false);
@@ -81,7 +81,8 @@ export default function TrackedCoins({ symbols, quotes, signals, positions, deci
     const state = readiness(false, running, decision, now);
     if (state.buy) continue;
     const key = !running ? 'Bot stopped' : !decision || !freshCheck(decision.checked_at, now) ? 'Awaiting current check' : decisionCopy(decision).title;
-    blockers[key] = (blockers[key] || 0) + 1;
+    const grouped = /^Ranked \d+ of \d+/.test(key) ? 'Ranked below the top picks' : key;
+    blockers[grouped] = (blockers[grouped] || 0) + 1;
   }
   const rows = allSymbols.filter(symbol => {
     const ticker = symbol.split('/')[0];
@@ -100,28 +101,58 @@ export default function TrackedCoins({ symbols, quotes, signals, positions, deci
     if (bv == null) return -1;
     return (ascending ? av - bv : bv - av) || a.localeCompare(b);
   });
-  const columns: { key: Sort; label: string }[] = [{ key: 'hour', label: '1h change' }, { key: 'day', label: '24h change' }, { key: 'week', label: '1w change' }, { key: 'volume', label: '24h volume ≈' }, { key: 'price', label: 'Price' }];
+  const columns: { key: Sort; label: string }[] = [{ key: 'day', label: '24h' }, { key: 'week', label: '7 days' }, { key: 'volume', label: '24h volume' }, { key: 'price', label: 'Price' }];
+  const isHeld = (symbol: string) => positions.some(p => p.symbol === symbol);
+  const groups = [{ key: 'held', title: 'Held now', rows: rows.filter(isHeld) }, { key: 'watching', title: 'Watching', rows: rows.filter(symbol => !isHeld(symbol)) }].filter(group => group.rows.length);
+  const visibleFilters = filters.filter(({ key }) => key !== 'meme' || allSymbols.some(symbol => !core.has(symbol.split('/')[0])));
+  const lastCheck = Object.values(decisions || {}).map(d => d.checked_at).sort().pop();
+  const row = (symbol: string) => {
+    const ticker = symbol.split('/')[0], q = quotes[symbol];
+    const signal = signals.find(s => s.symbol === symbol);
+    const held = isHeld(symbol);
+    const decision = decisions?.[symbol];
+    const copy = decisionCopy(decision);
+    const state = readiness(held, running, decision, now);
+    const lamp = held || state.buy ? 'go' : state.eligible ? 'wait' : copy.severity === 'blocked' ? 'stop' : 'off';
+    const hint = entryHint(held, running, decision);
+    return <tr key={symbol}>
+      <th scope="row"><div className="coin-identity"><strong>{names[ticker] || ticker}</strong><span className="coin-symbol">{ticker}{!core.has(ticker) && <span>Meme</span>}</span></div></th>
+      <td><Change value={q?.day} /></td><td><Change value={q?.week} /></td>
+      <td className="coin-muted">{q?.volume != null ? money(q.volume, true) : '—'}</td>
+      <td className="coin-price">{q?.price > 0 ? money(q.price) : '—'}</td>
+      <td><div className="coin-status"><span className={`row-lamp is-${lamp}`} aria-hidden="true" /><div>
+        <div className={`coin-entry-hint status-${copy.severity}`}><strong>{held ? 'Position held' : copy.title}</strong>{!held && hint !== copy.title && <span>{hint}</span>}</div>
+        <details className="coin-more"><summary>Details</summary>
+          <div>Last signal: {signal?.action ? signal.action.charAt(0) + signal.action.slice(1).toLowerCase() : 'none yet'}</div>
+          {!held && decision && <div>Next: {copy.action}</div>}
+          {decision?.market_note && <div>{decision.market_note}</div>}
+          {q?.hour != null && <div>Last hour: <Change value={q.hour} /></div>}
+          <ModelDetails decision={decision} />
+          {decision?.checked_at && <div className="coin-muted">Checked {new Date(decision.checked_at).toLocaleTimeString()}</div>}
+        </details>
+      </div></div></td>
+    </tr>;
+  };
   return <section aria-label="Tracked coin market overview">
-    <div className="coin-readiness-summary" aria-label="Entry blocker summary">{Object.entries(blockers).map(([label, count]) => <span key={label}>{label}: <strong>{count}</strong></span>)}</div>
-    {discovery && <div className="coin-footnote"><span>Last scan: {discovery.discovered ?? '—'} discovered · {discovery.quoted ?? '—'} quoted · {discovery.market_eligible ?? '—'} passed liquidity · {discovery.history_eligible ?? '—'} with enough history</span><span>{discovery.scan_seconds != null && `${discovery.scan_seconds.toFixed(1)}s quote scan · `}{discovery.quote_failures ?? 0} quote failures{discovery.checked_at && ` · ${new Date(discovery.checked_at).toLocaleString()}`}</span></div>}
-    <p className="coin-footnote">Eligible means the latest model and market preflight checks passed; it can still be HOLD or SELL. Final cash, risk and execution checks apply before every buy.</p>
+    {Object.keys(blockers).length > 0 && <ul className="coin-readiness-summary" aria-label="Why markets are not buy candidates">{Object.entries(blockers).map(([label, count]) => <li key={label}><strong>{count}</strong> {label.replace(/\.$/, '')}</li>)}</ul>}
     <div className="coin-toolbar">
-      <div className="coin-filters" aria-label="Filter tracked coins">{filters.map(({ key, label, icon: Icon }) => <button key={key} className={filter === key ? 'selected' : ''} aria-pressed={filter === key} onClick={() => { setFilter(key); if (key === 'gainers' || key === 'losers') { setSort('day'); setAscending(key === 'losers'); } }}><Icon size={15} />{label}</button>)}</div>
+      <div className="coin-filters" role="group" aria-label="Filter tracked coins">{visibleFilters.map(({ key, label }) => <button key={key} className={filter === key ? 'selected' : ''} aria-pressed={filter === key} onClick={() => { setFilter(key); if (key === 'gainers' || key === 'losers') { setSort('day'); setAscending(key === 'losers'); } }}>{label}</button>)}</div>
       <div className="coin-search"><Search size={16} /><input aria-label="Search tracked coins" placeholder="Search coins" value={query} onChange={e => setQuery(e.target.value)} /></div>
     </div>
     {loading ? <div className="table-skeleton table-skeleton-lg" aria-label="Loading tracked coins">{[1,2,3,4,5].map(i => <span key={i} className="skeleton" />)}</div> : <div className="table-wrap coin-table-wrap" tabIndex={0} aria-label="Scrollable tracked coins table"><table className="coin-table">
       <caption className="sr-only">Tracked assets with approximate price changes and EUR pair volume</caption>
-      <thead><tr><th scope="col">#</th><th scope="col">Asset</th>{columns.map(c => <th scope="col" key={c.key} aria-sort={sort === c.key ? ascending ? 'ascending' : 'descending' : 'none'}><button onClick={() => { setSort(c.key); setAscending(sort === c.key ? !ascending : false); }}>{c.label}{sort === c.key ? ascending ? ' ↑' : ' ↓' : ''}</button></th>)}<th scope="col">Signal / entry status</th></tr></thead>
-      <tbody>{rows.map((symbol, index) => {
-        const ticker = symbol.split('/')[0], q = quotes[symbol];
-        const signal = signals.find(s => s.symbol === symbol);
-        const held = positions.some(p => p.symbol === symbol);
-        const hue = [...ticker].reduce((v, c) => v + c.charCodeAt(0), 0) * 47 % 360;
-        const copy = decisionCopy(decisions?.[symbol]);
-        return <tr key={symbol}><td className="coin-muted">{index + 1}</td><td><div className="coin-identity"><span className="coin-avatar" aria-hidden="true" style={{ background: `hsl(${hue} 45% 22%)`, color: `hsl(${hue} 80% 78%)` }}>{ticker.slice(0, 2)}</span><div><strong>{names[ticker] || ticker}</strong><div className="coin-symbol">{ticker}<span>{core.has(ticker) ? 'CORE' : 'MEME'}</span>{held && <span>HELD</span>}</div></div></div></td><td><Change value={q?.hour} /></td><td><Change value={q?.day} /></td><td><Change value={q?.week} /></td><td className="coin-muted">{q?.volume != null ? money(q.volume, true) : '—'}</td><td className="coin-price">{q?.price > 0 ? money(q.price) : '—'}</td><td><span className={`badge ${signal?.action === 'BUY' ? 'badge-success' : signal?.action === 'SELL' ? 'badge-danger' : 'badge-ghost'}`}>{signal?.action || '—'}</span><div className={`coin-entry-hint status-${copy.severity}`}><strong>{held ? 'Position held' : copy.title}</strong><br />{entryHint(held, running, decisions?.[symbol])}</div>{!held && decisions?.[symbol] && <div className="coin-entry-action">Next: {copy.action}</div>}{decisions?.[symbol]?.market_note && <div className="coin-entry-hint">{decisions[symbol].market_note}</div>}<ModelDetails decision={decisions?.[symbol]} />{decisions?.[symbol]?.checked_at && <small className="coin-muted">Checked {new Date(decisions[symbol].checked_at).toLocaleTimeString()}</small>}</td></tr>;
-      })}</tbody></table>
+      <thead><tr><th scope="col">Asset</th>{columns.map(c => <th scope="col" key={c.key} aria-sort={sort === c.key ? ascending ? 'ascending' : 'descending' : 'none'}><button onClick={() => { setSort(c.key); setAscending(sort === c.key ? !ascending : false); }}>{c.label}{sort === c.key ? ascending ? ' ↑' : ' ↓' : ''}</button></th>)}<th scope="col">Signal / entry status</th></tr></thead>
+      {groups.map(group => <tbody key={group.key} className={`coin-group is-${group.key}`}>
+        <tr className="coin-group-row"><th scope="rowgroup" colSpan={6}>{group.title} <span>{group.rows.length}</span></th></tr>
+        {group.rows.map(row)}
+      </tbody>)}
+      </table>
       {!rows.length && <div className="empty">{symbols.length ? 'No tracked coins match this filter.' : 'No tracked coins yet. Start the bot to build your watchlist.'}</div>}
     </div>}
-    <div className="coin-footnote"><span>{rows.length} of {allSymbols.length} tracked / held assets · EUR pairs</span><span>Quotes refresh every 30s. Changes use hourly closes; volume is estimated from 24 completed hourly candles. Unavailable data: —. Market cap is not supplied by this feed.</span></div>
+    <details className="coin-about"><summary>About this data</summary>
+      <p>{rows.length} of {allSymbols.length} tracked or held assets, EUR pairs. Quotes refresh every 30 seconds{lastCheck ? `; last entry check ${new Date(lastCheck).toLocaleTimeString()}` : ''}. Changes use hourly closes; volume is estimated from 24 completed hourly candles. A dash means the data is unavailable. Market cap is not supplied by this feed.</p>
+      <p>Eligible means the latest model and market preflight checks passed; it can still be a hold or sell. Final cash, risk and execution checks apply before every buy.</p>
+      {discovery && <p>Last scan: {discovery.discovered ?? '—'} discovered, {discovery.quoted ?? '—'} quoted, {discovery.market_eligible ?? '—'} passed liquidity, {discovery.history_eligible ?? '—'} with enough history. {discovery.scan_seconds != null && `Quote scan took ${discovery.scan_seconds.toFixed(1)} s with `}{discovery.quote_failures ?? 0} quote failures{discovery.checked_at && `, ${new Date(discovery.checked_at).toLocaleString()}`}.</p>}
+    </details>
   </section>;
 }

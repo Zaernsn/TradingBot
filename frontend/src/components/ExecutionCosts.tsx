@@ -6,11 +6,11 @@ const percent = (value: number | null | undefined) => value == null || !Number.i
 export default function ExecutionCosts({ report, error }: { report: ExecutionCostsReport | null; error?: string }) {
   const live = report?.live_execution;
   const markets = report?.public_markets;
-  return <section className="card span-12" aria-labelledby="execution-costs-title">
-    <h3 id="execution-costs-title">What trading costs</h3>
+  return <section className="panel-section costs-panel" aria-labelledby="execution-costs-title">
+    <h2 id="execution-costs-title">What trading costs</h2>
     <p className="text-muted">Public spread and liquidity samples every five minutes. Recorded conditions can change before a trade.</p>
     {error ? <p role="status">{error}</p> : !report ? <p>Loading cost evidence…</p> : <>
-      <div className="learning-evidence-metrics">
+      <div className="figure-row">
         <span>Market samples, last day <strong>{markets?.observations ?? 0}</strong></span>
         <span>Median valid recorded spread <strong>{percent(markets?.median_valid_spread_pct)}</strong></span>
         <span>Actual live quote fees, last 30 days <strong>{money(live?.quote_fee_eur)}</strong></span>

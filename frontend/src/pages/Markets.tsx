@@ -41,13 +41,12 @@ export default function Markets() {
     return () => { mounted.current = false; clearInterval(interval); };
   }, []);
 
-  return <div aria-busy={loading}>
-    <div className="page-heading"><div><h2 className="section-title">Markets</h2><p className="text-muted">What the bot is watching, and why each market can or cannot be entered.</p></div>
+  return <div className="page" aria-busy={loading}>
+    <div className="page-heading"><div><h1 className="section-title">Markets</h1><p className="text-muted">What the bot holds and watches, and why each market can or cannot be bought.</p></div>
       <button className="btn-ghost" onClick={load} disabled={refreshing}><RefreshCw size={16} />{refreshing ? 'Refreshing…' : 'Refresh'}</button></div>
     {error && <div className="safety-banner is-critical" role="alert"><AlertTriangle size={18} />{error}</div>}
-    <section className="card tracked-panel">
-      <div className="card-header"><div className="card-title">Tracked markets</div><span className="badge badge-ghost">{bot?.watchlist?.length ?? 0} tracked</span></div>
-      <p className="text-muted">Tracked does not mean eligible to buy. Expand a market’s diagnostics to inspect model and recovery evidence.</p>
+    <section className="panel-section tracked-panel" aria-labelledby="tracked-title">
+      <div className="panel-heading"><h2 id="tracked-title">{bot?.watchlist?.length ?? 0} tracked markets</h2><p className="text-muted">Green lamp: held or cleared to buy. Amber: eligible, but not picked. Dark: not eligible right now.</p></div>
       <TrackedCoins symbols={bot?.watchlist || []} quotes={quotes} signals={signals} positions={positions} decisions={bot?.entry_decisions} running={bot?.is_running} discovery={bot?.discovery_stats} loading={loading} />
     </section>
   </div>;

@@ -161,7 +161,7 @@ export interface RiskConfig {
   weekly_loss_pct: number;
   max_realized_slippage_pct: number;
   max_order_failures: number;
-  entry_strategy: 'model' | 'momentum' | 'fast_momentum' | 'auto';
+  entry_strategy: 'model' | 'momentum' | 'fast_momentum' | 'auto' | 'rotation';
   buy_probability_threshold: number;
   discovery_limit: number;
   watchlist_limit: number;
