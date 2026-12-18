@@ -15,7 +15,8 @@ from urllib.parse import urlencode
 
 import httpx
 from fastapi import HTTPException
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -83,9 +84,12 @@ def _nonce_for(state: Optional[str], cookie: Optional[str]) -> str:
 
 def verify_id_token(id_token: str, keys: dict, nonce: str) -> dict:
     try:
-        claims = jwt.decode(id_token, keys, algorithms=["RS256"], audience=settings.APPLE_CLIENT_ID, issuer=ISSUER,
-                            options={"verify_at_hash": False})
-    except JWTError:
+        kid = jwt.get_unverified_header(id_token).get("kid")
+        key = next((k for k in jwt.PyJWKSet.from_dict(keys).keys if k.key_id == kid), None)
+        if key is None:
+            raise OAuthError("Apple's sign-in response could not be verified. Please try again.")
+        claims = jwt.decode(id_token, key, algorithms=["RS256"], audience=settings.APPLE_CLIENT_ID, issuer=ISSUER)
+    except PyJWTError:
         raise OAuthError("Apple's sign-in response could not be verified. Please try again.")
     if not secrets.compare_digest(str(claims.get("nonce", "")), _nonce_hash(nonce)):
         raise OAuthError("Apple's sign-in response could not be verified. Please try again.")
