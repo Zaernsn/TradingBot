@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from app.db.base import Base
@@ -35,3 +35,15 @@ class AuthRateLimit(Base):
     key = Column(String, primary_key=True)
     window_at = Column(DateTime(timezone=True), nullable=False)
     attempts = Column(Integer, nullable=False)
+
+
+class OAuthAccount(Base):
+    """An external identity (e.g. a Google account) linked to a user."""
+    __tablename__ = 'oauth_accounts'
+    __table_args__ = (UniqueConstraint('provider', 'subject', name='uq_oauth_provider_subject'),)
+    id = Column(Integer, primary_key=True)
+    provider = Column(String, nullable=False)
+    subject = Column(String, nullable=False)
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=False, index=True)
+    email = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

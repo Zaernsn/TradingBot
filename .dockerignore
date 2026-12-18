@@ -5,6 +5,7 @@
 !.env.example
 backups
 models
+backend/models
 docs
 backend/.venv
 backend/venv

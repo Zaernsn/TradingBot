@@ -42,7 +42,7 @@ export default function Markets() {
   }, []);
 
   return <div aria-busy={loading}>
-    <div className="page-heading"><div><span className="page-eyebrow">MARKET SCANNER</span><h2 className="section-title">Markets</h2><p className="text-muted">What the bot is watching, and why each market can or cannot be entered.</p></div>
+    <div className="page-heading"><div><h2 className="section-title">Markets</h2><p className="text-muted">What the bot is watching, and why each market can or cannot be entered.</p></div>
       <button className="btn-ghost" onClick={load} disabled={refreshing}><RefreshCw size={16} />{refreshing ? 'Refreshing…' : 'Refresh'}</button></div>
     {error && <div className="safety-banner is-critical" role="alert"><AlertTriangle size={18} />{error}</div>}
     <section className="card tracked-panel">

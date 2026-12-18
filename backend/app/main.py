@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.api.v1 import auth, portfolio, market, bot, settings as settings_router
+from app.api.v1 import auth, oauth, portfolio, market, bot, settings as settings_router
 from app.db.base import Base
 from app.db.session import engine
 
@@ -18,6 +18,7 @@ def create_application() -> FastAPI:
     )
 
     app.include_router(auth.router, prefix="/api/v1")
+    app.include_router(oauth.router, prefix="/api/v1")
     app.include_router(portfolio.router, prefix="/api/v1")
     app.include_router(market.router, prefix="/api/v1")
     app.include_router(bot.router, prefix="/api/v1")

@@ -30,7 +30,11 @@ api.interceptors.response.use(
 
 export default api;
 
+/** Full-page navigation target that starts an OAuth sign-in with the backend. */
+export const oauthStartUrl = (provider: 'google' | 'apple') => `${API_URL}/api/v1/auth/oauth/${provider}/start`;
+
 export const authApi = {
+  oauthProviders: () => api.get<{ providers: string[] }>('/auth/oauth/providers'),
   forgotPassword: (email: string) => api.post('/auth/forgot-password', { email }),
   resetPassword: (token: string, password: string) => api.post('/auth/reset-password', { token, password }),
   login: (email: string, password: string) =>
@@ -50,9 +54,9 @@ export const portfolioApi = {
 };
 
 export const marketApi = {
-  getPrice: (symbol: string) => api.get(`/market/price/${symbol}`),
-  getOHLCV: (symbol: string, timeframe = '1h', limit = 100) =>
-    api.get(`/market/ohlcv/${symbol}?timeframe=${timeframe}&limit=${limit}`),
+  getPrice: (symbol: string, signal?: AbortSignal) => api.get(`/market/price/${symbol}`, { signal }),
+  getOHLCV: (symbol: string, timeframe = '1h', limit = 100, signal?: AbortSignal) =>
+    api.get(`/market/ohlcv/${symbol}?timeframe=${timeframe}&limit=${limit}`, { signal }),
   backtest: (symbol: string, initialCash = 500, feePct = 0.0026) =>
     api.post('/market/backtest', { symbol, initial_cash: initialCash, fee_pct: feePct }),
   getPairs: () => api.get<string[]>('/market/pairs'),

@@ -1,0 +1,25 @@
+# Interlock locally on http://localhost:3000 with the Docker Hub image.
+# Start:   docker compose -f docker-compose.local.yml up -d
+# Update:  docker compose -f docker-compose.local.yml pull && docker compose -f docker-compose.local.yml up -d
+# Logs:    docker compose -f docker-compose.local.yml logs -f
+# Stop:    docker compose -f docker-compose.local.yml down
+# Note: port 3000 is also used by the development stack in the project root
+# (docker-compose.yml, frontend). Stop that one first, or set INTERLOCK_PORT.
+name: interlock-local
+services:
+  interlock:
+    image: zaernsn/interlock:latest
+    container_name: interlock-local
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    environment:
+      DATABASE_URL: sqlite:////var/lib/trading-bot/tradingbot.db
+      MODEL_DIR: /var/lib/trading-bot/models
+    ports:
+      - "${INTERLOCK_PORT:-3000}:80"
+    volumes:
+      - interlock-local-data:/var/lib/trading-bot
+
+volumes:
+  interlock-local-data:

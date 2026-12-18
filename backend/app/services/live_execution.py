@@ -3,8 +3,10 @@
 An uncertain submission is NEVER retried. Its client ID is queried until the
 exchange confirms an outcome; unresolved intents block further live orders.
 """
+import asyncio
 import hashlib
 import math
+import time
 from uuid import uuid4, uuid5, NAMESPACE_URL
 from datetime import datetime, timezone
 from app.core.config import settings
@@ -16,6 +18,69 @@ from app.services.trading_service import record_fill
 from app.services.execution_evidence import now_iso
 
 TERMINAL = {'FILLED','CANCELED','REJECTED'}
+MAKER_MAX_ATTEMPTS = 3
+
+
+def use_maker_entry(exchange, side):
+    # Only entries rest on the book. Exits must stay immediate (IOC) so a
+    # protective stop is never delayed by waiting for a maker fill.
+    return (settings.MAKER_ENTRIES_ENABLED and side==OrderSide.BUY
+            and hasattr(exchange,'submit_post_only'))
+
+
+def _intent_client_id(portfolio,intent_key,suffix=''):
+    return str(uuid5(NAMESPACE_URL, f'trading-bot:{portfolio.id}:{intent_key}{suffix}'))
+
+
+def maker_client_id(db,portfolio,intent_key):
+    """Next client ID for a maker attempt of one signal.
+
+    A maker attempt that expired without any fill may be repeated with a new
+    deterministic ID (bounded by MAKER_MAX_ATTEMPTS). Any fill, rejection or
+    uncertain outcome ends the signal, exactly like the taker path.
+    """
+    if intent_key is None:
+        return str(uuid4())
+    if db.query(ExecutionOrder).filter(ExecutionOrder.client_id==_intent_client_id(portfolio,intent_key)).first():
+        raise OrderIntentAlreadyHandled('Order intent already recorded; duplicate submission blocked')
+    for attempt in range(MAKER_MAX_ATTEMPTS):
+        client_id=_intent_client_id(portfolio,intent_key,f':maker:{attempt}')
+        existing=db.query(ExecutionOrder).filter(ExecutionOrder.client_id==client_id).first()
+        if existing is None:
+            return client_id
+        if existing.status!='CANCELED' or (existing.filled_quantity or 0)>0:
+            raise OrderIntentAlreadyHandled(
+                f'Order intent already recorded with status {existing.status}; duplicate submission blocked')
+    raise OrderIntentAlreadyHandled('Maker entry attempts for this signal are exhausted without a fill')
+
+
+async def maker_limit_price(exchange,symbol,price,risk):
+    """Best bid, never above the taker price limit. None if no usable bid."""
+    try:
+        ticker=await exchange.get_ticker(symbol)
+        bid=float(ticker.bid or 0)
+    except Exception:
+        return None
+    if not math.isfinite(bid) or bid<=0:
+        return None
+    return min(bid,price*(1+risk.slippage_pct))
+
+
+async def await_maker_outcome(db,portfolio,exchange,order):
+    """Wait for a resting post-only order, then cancel what is left.
+
+    Kraken expires the order itself (GTD), so a crash here cannot leave it
+    resting. A non-terminal order after cancel stays unresolved and blocks new
+    orders until normal reconciliation confirms its outcome.
+    """
+    deadline=time.monotonic()+max(5,int(settings.MAKER_ENTRY_WAIT_SECONDS))
+    while order.status not in TERMINAL and time.monotonic()<deadline:
+        await asyncio.sleep(max(0.,float(settings.MAKER_ENTRY_POLL_SECONDS)))
+        await reconcile_order(db,portfolio,exchange,order)
+    if order.status not in TERMINAL and order.exchange_id:
+        await exchange.cancel_order(order.exchange_id,order.symbol)
+        await reconcile_order(db,portfolio,exchange,order)
+    return order
 
 
 class OrderIntentAlreadyHandled(ValueError):
@@ -150,20 +215,31 @@ async def execute_live(db,portfolio,user,exchange,symbol,side,quantity,price,ris
     if unresolved(db,portfolio): raise ValueError('Reconcile pending orders before submitting another')
     # Price-protected IOC orders never rest on the order book indefinitely.
     limit=price*(1+risk.slippage_pct if side==OrderSide.BUY else 1-risk.slippage_pct)
+    maker=False
+    if use_maker_entry(exchange,side):
+        maker_limit=await maker_limit_price(exchange,symbol,price,risk)
+        if maker_limit is not None:
+            maker=True; limit=maker_limit
     quantity,limit=await exchange.prepare_order(symbol,quantity,limit)
     db.refresh(portfolio)
     assert_live_enabled(db,portfolio,user,token)
     if side==OrderSide.BUY and quantity*limit*(1+risk.fee_pct)>portfolio.cash+1e-8:
         raise ValueError('Insufficient cash including estimated fees')
-    client_id=(str(uuid5(NAMESPACE_URL, f'trading-bot:{portfolio.id}:{intent_key}'))
-               if intent_key is not None else str(uuid4()))
-    existing=db.query(ExecutionOrder).filter(ExecutionOrder.client_id==client_id).first()
-    if existing:
-        raise OrderIntentAlreadyHandled(
-            f'Order intent already recorded with status {existing.status}; duplicate submission blocked')
+    if maker:
+        client_id=maker_client_id(db,portfolio,intent_key)
+    else:
+        client_id=(_intent_client_id(portfolio,intent_key) if intent_key is not None else str(uuid4()))
+        existing=db.query(ExecutionOrder).filter(ExecutionOrder.client_id==client_id).first()
+        if existing:
+            raise OrderIntentAlreadyHandled(
+                f'Order intent already recorded with status {existing.status}; duplicate submission blocked')
+        if intent_key is not None and db.query(ExecutionOrder).filter(ExecutionOrder.client_id.in_(
+                [_intent_client_id(portfolio,intent_key,f':maker:{n}') for n in range(MAKER_MAX_ATTEMPTS)])).first():
+            raise OrderIntentAlreadyHandled('Order intent already handled by a maker attempt; duplicate submission blocked')
     order=ExecutionOrder(portfolio_id=portfolio.id,client_id=client_id,symbol=symbol,
                          side=side.value,requested_quantity=quantity,status='SUBMITTING',
                          execution_evidence={**evidence,'expected_price':price,'price_limit':limit,
+                                             'order_style':'maker_post_only' if maker else 'taker_ioc',
                                              'expected_fee_eur':quantity*price*risk.fee_pct})
     db.add(order); db.commit(); db.refresh(order)
     # No automatic retries: a timeout may still mean Kraken accepted the order.
@@ -205,12 +281,18 @@ async def execute_live(db,portfolio,user,exchange,symbol,side,quantity,price,ris
         except Exception:
             order.status='REJECTED'; order.last_error='Stopped or entry guard halted before submission'; db.commit()
             raise
-        result=await exchange.submit_ioc(symbol,side,quantity,limit,order.client_id)
+        if maker:
+            result=await exchange.submit_post_only(symbol,side,quantity,limit,order.client_id,
+                                                   max(5,int(settings.MAKER_ENTRY_WAIT_SECONDS)))
+        else:
+            result=await exchange.submit_ioc(symbol,side,quantity,limit,order.client_id)
         order.exchange_id=result.order_id
         order.status='PENDING'
         order.execution_evidence={**order.execution_evidence,'acknowledged_at':now_iso()}
         db.commit()
         await reconcile_order(db,portfolio,exchange,order)
+        if maker:
+            await await_maker_outcome(db,portfolio,exchange,order)
     except Exception as exc:
         db.rollback()
         if order.status=='REJECTED': raise

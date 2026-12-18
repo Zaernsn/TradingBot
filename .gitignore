@@ -53,3 +53,7 @@ backend/models/
 backups/
 research-data/
 research-runs/
+
+# Build/export artifacts
+dist/
+*.tar

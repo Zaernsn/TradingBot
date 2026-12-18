@@ -4,6 +4,9 @@ from sqlalchemy.orm import Session
 from app.models.portfolio import Trade, RiskConfig, Portfolio, ExecutionOrder
 from app.core.config import settings
 
+ROTATION_STOP_LOSS_PCT = .25
+ROTATION_NO_TAKE_PROFIT = 100.
+
 
 @dataclass
 class RiskManager:
@@ -44,7 +47,7 @@ class RiskManager:
             raise ValueError('Invalid rolling loss threshold')
         if not math.isfinite(self.max_realized_slippage_pct) or not 0<=self.max_realized_slippage_pct<=.1 or not 0<=self.max_order_failures<=20:
             raise ValueError('Invalid execution quality threshold')
-        if self.entry_strategy not in {'model', 'momentum', 'fast_momentum', 'auto'}:
+        if self.entry_strategy not in {'model', 'momentum', 'fast_momentum', 'auto', 'rotation'}:
             raise ValueError('Unknown entry strategy')
         if not .4 <= self.buy_probability_threshold <= .95:
             raise ValueError('BUY threshold must be at least 40% and be at most 95%')
@@ -97,7 +100,7 @@ def get_risk_config(db: Session, user_id: int) -> RiskConfig:
 
 
 def risk_manager_from_config(config: RiskConfig) -> RiskManager:
-    return RiskManager(
+    risk = RiskManager(
         max_position_pct=config.max_position_pct,
         stop_loss_pct=config.stop_loss_pct,
         take_profit_pct=config.take_profit_pct,
@@ -129,6 +132,14 @@ def risk_manager_from_config(config: RiskConfig) -> RiskManager:
         memecoin_min_daily_volume_eur=config.memecoin_min_daily_volume_eur,
 
     )
+    if risk.entry_strategy == 'rotation':
+        # Rotation exits on rank changes, not on a fixed target: a 6% take-profit
+        # would cut exactly the winners it is built to hold. Keep only a wide
+        # catastrophe stop and no holding-time exit.
+        from dataclasses import replace
+        risk = replace(risk, stop_loss_pct=max(risk.stop_loss_pct, ROTATION_STOP_LOSS_PCT),
+                       take_profit_pct=ROTATION_NO_TAKE_PROFIT, max_holding_hours=0)
+    return risk
 
 
 def entry_budget(portfolio, risk, symbol, positions, history,timeframe='1h'):

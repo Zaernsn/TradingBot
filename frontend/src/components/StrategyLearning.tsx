@@ -45,7 +45,7 @@ function StrategyLearning({ research }: { research: ResearchStatus | null }) {
   ];
   return <section className="card span-12 learning-panel" aria-labelledby="learning-title">
     <div className="learning-heading">
-      <div><span className="page-eyebrow">AUTONOMOUS RESEARCH</span><h3 id="learning-title">Strategy lab</h3>
+      <div><h3 id="learning-title">Strategy lab</h3>
         <p className="text-muted">Learn from results. Keep the evidence. Promote only proven candidates.</p></div>
       <span className={`badge ${failed ? 'badge-warning' : enabled ? 'badge-success' : 'badge-ghost'}`}>
         {research == null ? 'Loading research' : failed ? 'Research needs attention' : enabled ? 'Automatic learning on' : 'Automatic mode not selected'}

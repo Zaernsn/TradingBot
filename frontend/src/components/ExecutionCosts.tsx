@@ -7,7 +7,7 @@ export default function ExecutionCosts({ report, error }: { report: ExecutionCos
   const live = report?.live_execution;
   const markets = report?.public_markets;
   return <section className="card span-12" aria-labelledby="execution-costs-title">
-    <span className="page-eyebrow">EXECUTION EVIDENCE</span><h3 id="execution-costs-title">What trading costs</h3>
+    <h3 id="execution-costs-title">What trading costs</h3>
     <p className="text-muted">Public spread and liquidity samples every five minutes. Recorded conditions can change before a trade.</p>
     {error ? <p role="status">{error}</p> : !report ? <p>Loading cost evidence…</p> : <>
       <div className="learning-evidence-metrics">

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, TrendingUp, ArrowRight, AlertTriangle } from 'lucide-react';
+import { Mail, Lock, ArrowRight, AlertTriangle } from 'lucide-react';
 import { authApi } from '../services/api';
 
 export default function Register() {
@@ -33,12 +33,12 @@ export default function Register() {
       <div className="auth-hero">
         <div style={{ maxWidth: '420px' }}>
           <div className="flex items-center gap-2 mb-3">
-            <TrendingUp size={32} color="#D4AF37" strokeWidth={2.5} />
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.8rem', fontWeight: 700 }}>AI Trading Bot</span>
+            <img src="/favicon.svg" alt="" width="40" height="40" />
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.8rem', fontWeight: 700 }}>Interlock</span>
           </div>
           <h1 style={{ fontSize: '3rem', lineHeight: 1.05, marginBottom: '1rem' }}>
             Start trading<br />
-            <span style={{ color: '#D4AF37' }}>with confidence.</span>
+            <span style={{ color: 'var(--text)' }}>with confidence.</span>
           </h1>
           <p style={{ color: 'var(--muted)', fontSize: '1.1rem', lineHeight: 1.6 }}>
             Paper trading is enabled by default. Connect your Kraken API keys only when you are ready for live mode.
@@ -95,7 +95,7 @@ export default function Register() {
             </form>
 
             <p className="text-muted" style={{ marginTop: '1.25rem', textAlign: 'center', fontSize: '0.9rem' }}>
-              Already have an account? <Link to="/login" style={{ color: '#D4AF37', fontWeight: 700 }}>Sign in</Link>
+              Already have an account? <Link to="/login" style={{ color: 'var(--text)', fontWeight: 700 }}>Sign in</Link>
             </p>
           </div>
         </div>

@@ -30,3 +30,22 @@ def fast_meme_preset(config):
     config.memecoin_max_spread_pct = min(config.memecoin_max_spread_pct, .006)
     config.max_holding_hours = min(config.max_holding_hours or 24, 24)
     return config
+
+
+def rotation_preset(config):
+    """Allocation limits that let the tested rotation hold three coins.
+
+    Up to a third per coin, memecoins included: the tested rotation treats
+    them like any other coin (memecoins carried most of its edge). Drawdown
+    and fee settings are preserved.
+    """
+    config.entry_strategy = 'rotation'
+    config.memecoins_enabled = True
+    config.max_position_pct = max(config.max_position_pct, .34)
+    config.max_total_exposure_pct = 1.
+    config.max_open_positions = max(config.max_open_positions, 3)
+    config.memecoin_max_position_pct = max(config.memecoin_max_position_pct, .34)
+    config.memecoin_max_exposure_pct = 1.
+    config.max_holding_hours = 0
+    return config
+

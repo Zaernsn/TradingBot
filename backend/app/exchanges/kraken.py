@@ -242,7 +242,14 @@ class KrakenExchange(ExchangeInterface):
             raise ValueError(f'Kraken TradeVolume returned no usable fee for {symbol}; no buy order was submitted.')
         if not math.isfinite(taker) or not 0 <= taker < 1 or response.get('error'):
             raise ValueError(f'Kraken TradeVolume returned an invalid fee for {symbol}; no buy order was submitted.')
-        return {'taker':taker}
+        fees_maker=result.get('fees_maker') or {}
+        maker_row=fees_maker.get(market['id']) or fees_maker.get((market.get('info') or {}).get('altname')) or {}
+        try:
+            maker=float(maker_row['fee'])/100
+            if not math.isfinite(maker) or not 0 <= maker < 1: maker=None
+        except (KeyError,TypeError,ValueError):
+            maker=None
+        return {'taker':taker,'maker':maker}
 
     async def get_order_book(self, symbol):
         from app.services.market_stream import market_stream
@@ -310,6 +317,25 @@ class KrakenExchange(ExchangeInterface):
         }
 
     async def submit_ioc(self, symbol, side, quantity, price, client_id):
+        # Immediate-or-cancel taker order: used for exits and taker entries.
+        return await self._submit_limit(symbol, side, quantity, price, client_id,
+                                        {'timeinforce': 'IOC', 'oflags': 'fciq'})
+
+    async def submit_post_only(self, symbol, side, quantity, price, client_id, expire_seconds):
+        """Maker-only limit order that Kraken itself expires after expire_seconds.
+
+        Post-only orders never take liquidity, so any fill is charged the maker
+        fee. The exchange-side GTD expiry guarantees the order cannot rest
+        indefinitely even if this process stops before cancelling it.
+        """
+        seconds = int(expire_seconds)
+        if seconds < 5:
+            raise ValueError('Kraken GTD expiry must be at least 5 seconds')
+        return await self._submit_limit(symbol, side, quantity, price, client_id,
+                                        {'timeinforce': 'GTD', 'expiretm': f'+{seconds}',
+                                         'oflags': 'post,fciq'})
+
+    async def _submit_limit(self, symbol, side, quantity, price, client_id, options):
         # CCXT 4.3.50 drops oflags for non-post-only limit orders. Build the
         # documented request explicitly while retaining CCXT signing/error handling.
         quantity, price = await self.prepare_order(symbol, quantity, price)
@@ -317,7 +343,7 @@ class KrakenExchange(ExchangeInterface):
         request = {'pair': market['id'], 'type': side.value.lower(), 'ordertype': 'limit',
                    'volume': self.client.amount_to_precision(symbol, quantity),
                    'price': self.client.price_to_precision(symbol, price),
-                   'cl_ord_id': client_id, 'timeinforce': 'IOC', 'oflags': 'fciq'}
+                   'cl_ord_id': client_id, **options}
         diagnostic = await self._kraken_order_diagnostic(symbol, side, quantity, price, client_id, request)
         logger.warning('kraken_order_attempt', extra={'kraken_order_attempt': diagnostic})
         last_error = None
@@ -336,7 +362,8 @@ class KrakenExchange(ExchangeInterface):
                             return existing
                         await self._sleep(0.5 * attempt + random.uniform(0.1, 0.5))
                         continue
-                    if 'EGeneral:Invalid arguments' in message or 'EOrder:Invalid order' in message:
+                    if ('EGeneral:Invalid arguments' in message or 'EOrder:Invalid order' in message
+                            or 'EOrder:Post only' in message):
                         raise OrderRejected(f'Kraken AddOrder rejected {symbol}: {message}. Check pair, volume, price precision and order options; no automatic retry was sent.')
                     raise ValueError(f'Kraken AddOrder rejected {symbol}: {message}')
                 ids = (response.get('result') or {}).get('txid')

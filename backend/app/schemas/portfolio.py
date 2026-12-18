@@ -96,7 +96,7 @@ class RiskConfigOut(BaseModel):
     weekly_loss_pct: float = 0.
     max_realized_slippage_pct: float = 0.
     max_order_failures: int = 0
-    entry_strategy: Literal['model', 'momentum', 'fast_momentum', 'auto'] = 'model'
+    entry_strategy: Literal['model', 'momentum', 'fast_momentum', 'auto', 'rotation'] = 'model'
     buy_probability_threshold: float = .4
     discovery_limit: int = 60
     watchlist_limit: int = 30
@@ -136,7 +136,7 @@ class RiskConfigUpdate(BaseModel):
     weekly_loss_pct: Optional[float] = Field(None, ge=0, le=1, allow_inf_nan=False)
     max_realized_slippage_pct: Optional[float] = Field(None, ge=0, le=.1, allow_inf_nan=False)
     max_order_failures: Optional[int] = Field(None, ge=0, le=20)
-    entry_strategy: Optional[Literal['model', 'momentum', 'fast_momentum', 'auto']] = None
+    entry_strategy: Optional[Literal['model', 'momentum', 'fast_momentum', 'auto', 'rotation']] = None
     buy_probability_threshold: Optional[float] = Field(None, ge=.4, le=.95, allow_inf_nan=False)
     discovery_limit: Optional[int] = Field(None, ge=30, le=120)
     watchlist_limit: Optional[int] = Field(None, ge=5, le=30)
@@ -158,8 +158,8 @@ class RiskConfigUpdate(BaseModel):
     slippage_pct: Optional[float] = Field(None, ge=0, le=.05)
 
     memecoins_enabled: Optional[bool] = None
-    memecoin_max_position_pct: Optional[float] = Field(None, gt=0, le=.25)
-    memecoin_max_exposure_pct: Optional[float] = Field(None, gt=0, le=.50)
+    memecoin_max_position_pct: Optional[float] = Field(None, gt=0, le=.34)
+    memecoin_max_exposure_pct: Optional[float] = Field(None, gt=0, le=1.)
     memecoin_max_spread_pct: Optional[float] = Field(None, gt=0, le=.02)
     memecoin_min_daily_volume_eur: Optional[float] = Field(None, ge=5000)
 

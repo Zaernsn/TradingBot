@@ -1,0 +1,24 @@
+# Interlock trading bot on a server.
+# Start:   docker compose up -d
+# Update:  docker compose pull && docker compose up -d
+# Logs:    docker compose logs -f
+services:
+  interlock:
+    image: zaernsn/interlock:latest
+    container_name: interlock
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # The image keeps its SQLite ledger, models and HTTPS certificates in the volume.
+      DATABASE_URL: sqlite:////var/lib/trading-bot/tradingbot.db
+      MODEL_DIR: /var/lib/trading-bot/models
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - interlock-data:/var/lib/trading-bot
+
+volumes:
+  interlock-data:

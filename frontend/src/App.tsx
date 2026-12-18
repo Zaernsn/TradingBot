@@ -4,6 +4,7 @@ import { lazy, Suspense } from 'react';
 const Login = lazy(() => import('./pages/Login'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const Register = lazy(() => import('./pages/Register'));
+const OAuthCallback = lazy(() => import('./pages/OAuthCallback'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Markets = lazy(() => import('./pages/Markets'));
 const StrategyLab = lazy(() => import('./pages/StrategyLab'));
@@ -27,6 +28,7 @@ function App() {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/oauth/callback" element={<OAuthCallback />} />
         <Route
           path="/"
           element={

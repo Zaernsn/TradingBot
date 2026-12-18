@@ -34,6 +34,37 @@ CANARY_MAX_POSITIONS = 1
 CANARY_MAX_EXPOSURE_PCT = .05
 
 
+class QuoteGap(ValueError):
+    """The market has no recent trade price; a data gap, not a bot fault."""
+
+
+def quote_price(ticker, field='last'):
+    """Return a usable positive price from ``ticker.<field>`` or raise ValueError.
+
+    A missing value means Kraken reports no recent trade (thin or delisted
+    markets such as REKT/EUR) and raises QuoteGap so callers can skip the
+    market without degrading the bot.
+    """
+    raw=getattr(ticker,field,None)
+    if raw is None:
+        raise QuoteGap(f'No recent trade price ({field}) available')
+    try:
+        price=float(raw)
+    except (TypeError,ValueError):
+        raise ValueError('Invalid quote') from None
+    if not math.isfinite(price) or price<=0:
+        raise ValueError('Invalid quote')
+    return price
+
+
+def sell_price(ticker):
+    """Best usable sell price: the bid, else the last trade; QuoteGap if neither."""
+    for field in ('bid','last'):
+        try: return quote_price(ticker,field)
+        except ValueError: continue
+    raise QuoteGap('No tradable bid or last price')
+
+
 def canary_entry_budget(portfolio, positions, normal_budget):
     """Apply a portfolio-wide canary ceiling without weakening normal limits."""
     exposure=sum(max(0.,float(position.quantity)*float(position.current_price)) for position in positions)
@@ -427,10 +458,12 @@ class BotOrchestrator:
                 if symbol in exited: continue
                 try:
                     ticker=await asyncio.wait_for(exchange.get_ticker(symbol),timeout=10)
-                    price=float(ticker.last)
-                    if not math.isfinite(price) or price<=0: raise ValueError('Invalid quote')
+                    price=quote_price(ticker)
                     if not self._running(db,state,portfolio,token): return
                     quotes[symbol]=ticker
+                except QuoteGap:
+                    db.rollback()
+                    explain(symbol,'no_recent_trade','No recent trade price on Kraken; this market is skipped until it trades again.')
                 except Exception as exc:
                     db.rollback(); errors.append(f'{symbol}: {exc}')
                     explain(symbol,'market_unavailable','Market quote unavailable; entry checks are paused.')
@@ -494,11 +527,19 @@ class BotOrchestrator:
                 if symbol in quotes or symbol in exited: continue
                 try:
                     ticker=await asyncio.wait_for(exchange.get_ticker(symbol),timeout=10)
-                    if not math.isfinite(float(ticker.last)) or ticker.last<=0: raise ValueError('Invalid quote')
+                    quote_price(ticker)
                     quotes[symbol]=ticker
+                except QuoteGap:
+                    explain(symbol,'no_recent_trade','No recent trade price on Kraken; this market is skipped until it trades again.')
                 except Exception as exc:
                     errors.append(f'{symbol}: {exc}')
                     explain(symbol,'market_unavailable','Market quote unavailable; entry checks are paused.')
+            if risk.entry_strategy=='rotation':
+                # Rotation replaces per-coin signals with daily portfolio targets.
+                # Protective exits above and the monitor task keep running.
+                await self._rotation_cycle(db,state,portfolio,user,exchange,risk,token,live,exited,
+                                           explain,errors,protect,selection_available)
+                symbols=[]; watchlist=[]
             for symbol in watchlist:
                 if symbol not in decisions:
                     explain(symbol,'pending','Waiting for this cycle to evaluate the completed hourly candle.')
@@ -811,10 +852,14 @@ class BotOrchestrator:
                     db.commit(); explain(symbol,'risk_halt','Drawdown limit reached; new entries are paused.'); continue
                 try:
                     from app.services.execution_evidence import decision_context
-                    await self._execution(db,portfolio,user,exchange,symbol,OrderSide.BUY,quantity,price,execution_risk,token,
+                    entry=await self._execution(db,portfolio,user,exchange,symbol,OrderSide.BUY,quantity,price,execution_risk,token,
                         f'Cost-aware {active_strategy} entry selected by {risk.entry_strategy}',
                         intent_key=f'signal:{prediction.get("_signal_id")}:BUY',execution_context=decision_context(ticker,book))
-                    explain(symbol,'submitted','Entry submitted; check holdings and order status for the confirmed fill.')
+                    if (getattr(entry,'status',None)=='CANCELED' and not (entry.filled_quantity or 0)
+                            and (entry.execution_evidence or {}).get('order_style')=='maker_post_only'):
+                        explain(symbol,'maker_unfilled','Maker entry at the best bid expired without a fill; no fee was paid. It may be retried on a later cycle.')
+                    else:
+                        explain(symbol,'submitted','Entry submitted; check holdings and order status for the confirmed fill.')
                 except Exception as exc:
                     db.rollback(); errors.append(f'{symbol}: {exc}')
                     if retryable_preflight_error(exc) and not unresolved(db,portfolio):
@@ -859,6 +904,128 @@ class BotOrchestrator:
                     with contextlib.suppress(Exception): await reconcile_all(db,portfolio,exchange,cancel=True)
             db.close()
             if exchange: await exchange.close()
+
+    async def _rotation_cycle(self,db,state,portfolio,user,exchange,risk,token,live,exited,
+                              explain,errors,protect,selection_available):
+        """Move holdings toward the momentum-rotation targets once per completed day."""
+        from app.ml.rotation import ROTATION_UNIVERSE, rotation_targets
+        stats=dict(state.discovery_stats or {})
+        previous=dict(stats.get('rotation') or {})
+        histories={}
+        held={p.symbol:p for p in db.query(Position).filter(Position.portfolio_id==portfolio.id,
+              Position.quantity>0).populate_existing().all()}
+        for symbol in dict.fromkeys(list(ROTATION_UNIVERSE)+list(held)):
+            if not self._running(db,state,portfolio,token): return
+            try:
+                histories[symbol]=await self._await_with_protection(asyncio.wait_for(
+                    load_history(db,exchange,symbol,'1d',limit=200),timeout=20),protect)
+            except Exception as exc:
+                if symbol in ROTATION_UNIVERSE:
+                    explain(symbol,'rotation_history',f'Daily history unavailable: {type(exc).__name__}')
+        try:
+            weights,info=rotation_targets({s:h for s,h in histories.items() if s in ROTATION_UNIVERSE})
+        except ValueError as exc:
+            errors.append(f'Rotation: {exc}')
+            stats['rotation']={**previous,'status':'waiting_history','message':str(exc)}
+            state.discovery_stats=stats; db.commit()
+            return
+        day=info['day']
+        report={**info,'targets':{s:round(w,4) for s,w in sorted(weights.items())},
+                'executed_day':previous.get('executed_day'),'status':'holding'}
+        if previous.get('executed_day')==day:
+            stats['rotation']=report; state.discovery_stats=stats; db.commit()
+            for symbol in ROTATION_UNIVERSE:
+                explain(symbol,'rotation_done',f'Rotation for {day} complete; target {weights.get(symbol,0):.1%} of equity.')
+            return
+        recalculate_equity(db,portfolio); db.commit()
+        equity=max(0.,float(portfolio.equity))
+        band=max(.02*equity,5.)
+        failures=0
+        from app.services.execution_evidence import decision_context
+        def target_value(symbol,base=None):
+            cap=risk.max_position_pct
+            if is_memecoin(symbol): cap=min(cap,risk.memecoin_max_position_pct)
+            return min(weights.get(symbol,0.),cap)*(equity if base is None else base)
+        # Sells first so their proceeds fund the buys.
+        skipped=[]
+        for symbol,position in held.items():
+            if symbol in exited: continue
+            try:
+                ticker=await asyncio.wait_for(exchange.get_ticker(symbol),timeout=10)
+                try:
+                    price=sell_price(ticker)
+                except QuoteGap:
+                    # No tradable price: leave the holding for a later cycle
+                    # instead of degrading the bot or blocking the other moves.
+                    skipped.append(symbol)
+                    explain(symbol,'rotation_no_price',f'{symbol}: no tradable price, sell skipped this cycle.')
+                    continue
+                current=position.quantity*price
+                excess=current-target_value(symbol)
+                if excess<=band and weights.get(symbol,0.)>0: continue
+                if excess<=0: continue
+                quantity=position.quantity if weights.get(symbol,0.)<=0 else min(position.quantity,excess/price)
+                await self._execution(db,portfolio,user,exchange,symbol,OrderSide.SELL,quantity,price,risk,token,
+                    f'Rotation rebalance {day}',intent_key=f'rotation:{day}:{symbol}:SELL',
+                    execution_context=decision_context(ticker))
+                exited.add(symbol)
+                explain(symbol,'rotation_sell',f'Reduced toward the {day} rotation target of {weights.get(symbol,0):.1%}.')
+            except Exception as exc:
+                db.rollback(); failures+=1
+                errors.append(f'{symbol} rotation sell: {exc}')
+                explain(symbol,'rotation_error','Rotation sell failed: '+str(exc))
+                if live: break
+        if skipped:
+            report['sell_skipped']={symbol:'no tradable price, sell skipped' for symbol in skipped}
+        if portfolio.risk_halted:
+            report['status']='risk_halted'
+        else:
+            for symbol,weight in sorted(weights.items(),key=lambda item:-item[1]):
+                if symbol in exited or not self._running(db,state,portfolio,token): continue
+                try:
+                    db.refresh(portfolio)
+                    recalculate_equity(db,portfolio); db.commit()
+                    now_equity=max(0.,float(portfolio.equity))
+                    ticker=await asyncio.wait_for(exchange.get_ticker(symbol),timeout=10)
+                    price=float(ticker.ask or ticker.last)
+                    if not math.isfinite(price) or price<=0: raise ValueError('Invalid execution quote')
+                    position=get_position(db,portfolio.id,symbol)
+                    current=(position.quantity*price) if position else 0.
+                    positions=db.query(Position).filter(Position.portfolio_id==portfolio.id,Position.quantity>0).all()
+                    exposure=sum(p.quantity*p.current_price for p in positions)
+                    room=risk.max_total_exposure_pct*now_equity-exposure
+                    # Small reserve so fee/rounding never trips the per-order caps.
+                    needed=target_value(symbol,now_equity)-current
+                    if needed<=band:
+                        explain(symbol,'rotation_hold',f'Holding near the {day} target of {weight:.1%}.'); continue
+                    buy=.995*min(needed,room,portfolio.cash)
+                    cap=float(risk.max_invest_per_trade_eur or 0)
+                    if cap>0:
+                        # Respect the per-trade EUR cap: buy one capped step per
+                        # day instead of failing the whole order every cycle.
+                        buy=min(buy,.995*cap/((1+risk.slippage_pct)*(1+risk.fee_pct)))
+                    if buy<5:
+                        explain(symbol,'rotation_hold',f'No cash or exposure room left for the {day} target of {weight:.1%}.'); continue
+                    await check_liquidity(exchange,symbol,risk)
+                    quantity=buy*(1-1e-10)/(price*(1+risk.slippage_pct)*(1+risk.fee_pct))
+                    adapter=exchange if live else getattr(exchange,'market',None)
+                    if adapter is not None and hasattr(adapter,'prepare_order'):
+                        quantity,_=await adapter.prepare_order(symbol,quantity,price)
+                    await self._execution(db,portfolio,user,exchange,symbol,OrderSide.BUY,quantity,price,risk,token,
+                        f'Rotation rebalance {day}',intent_key=f'rotation:{day}:{symbol}:BUY',
+                        execution_context=decision_context(ticker))
+                    explain(symbol,'rotation_buy',f'Bought toward the {day} rotation target of {weight:.1%}.')
+                except Exception as exc:
+                    db.rollback(); failures+=1
+                    errors.append(f'{symbol} rotation buy: {exc}')
+                    explain(symbol,'rotation_error','Rotation buy failed: '+str(exc))
+                    if live: break
+        if not failures and report['status']=='holding':
+            report['executed_day']=day
+        stats=dict(state.discovery_stats or {})
+        stats['rotation']=report
+        state.discovery_stats=stats
+        db.commit()
 
     def _get_exchange(self,mode):
         return PaperExchange()
