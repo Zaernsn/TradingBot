@@ -40,7 +40,9 @@ Optional: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (redirect URI `https://<dom
 Then `docker compose up -d` and open `https://<your-domain>`. Update with `docker compose pull && docker compose up -d`; all data stays in the `interlock-data` volume.
 
 ## Tags
-- `latest` – current release
+- `latest` – current `main` build (published automatically by GitHub Actions on every push)
+- `YYYYMMDD` – build of that day, `sha-<commit>` – build of one commit
+- `stellwerk-20261218` – redesigned dashboard (Markets, Strategy Lab, simplified Settings)
 - `rotation-20261218` – momentum rotation, maker entries, Google sign-in
 
-Platform: linux/amd64.
+Platforms: linux/amd64, linux/arm64 (manual tags: amd64 only).
